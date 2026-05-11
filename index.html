@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Список задач</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 500px; margin: 50px auto; padding: 20px; }
+        input, button { padding: 10px; margin: 5px; }
+        .task { display: flex; align-items: center; margin: 5px 0; }
+        .done { text-decoration: line-through; opacity: 0.6; }
+        .hidden { display: none; }
+        #auth, #todo { margin-top: 20px; }
+        #message { color: red; }
+    </style>
+</head>
+<body>
+    <div id="auth">
+        <h2>Вход / Регистрация</h2>
+        <input type="email" id="email" placeholder="Email">
+        <input type="password" id="password" placeholder="Пароль">
+        <button onclick="signUp()">Регистрация</button>
+        <button onclick="signIn()">Войти</button>
+        <p id="message"></p>
+    </div>
+
+    <div id="todo" class="hidden">
+        <h2>Мои задачи</h2>
+        <button onclick="signOut()">Выйти</button>
+        <div>
+            <input type="text" id="newTask" placeholder="Новая задача">
+            <button onclick="addTask()">Добавить</button>
+        </div>
+        <div id="taskList"></div>
+    </div>
+
+    <script>
+        // Подставь свои значения
+        const SUPABASE_URL = 'https://wjayjrzeefbharqgeeqm.supabase.co/';
+        const SUPABASE_ANON_KEY = 'sb_publishable_q1Nl7pA2Gi6libnjnx8z0Q_Ql3NomeH';
+        const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+        let currentUser = null;
+
+        // Проверяем, авторизован ли пользователь при загрузке
+        supabase.auth.onAuthStateChange((event, session) => {
+            if (session) {
+                currentUser = session.user;
+                document.getElementById('auth').classList.add('hidden');
+                document.getElementById('todo').classList.remove('hidden');
+                loadTasks();
+            } else {
+                currentUser = null;
+                document.getElementById('auth').classList.remove('hidden');
+                document.getElementById('todo').classList.add('hidden');
+            }
+        });
+
+        // Показать сообщение об ошибке
+        function showMessage(msg) {
+            document.getElementById('message').textContent = msg;
+        }
+
+        async function signUp() {
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+            const { data, error } = await supabase.auth.signUp({ email, password });
+            if (error) showMessage(error.message);
+            else showMessage('Регистрация успешна! Теперь войдите.');
+        }
+
+        async function signIn() {
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+            const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+            if (error) showMessage(error.message);
+        }
+
+        async function signOut() {
+            await supabase.auth.signOut();
+        }
+
+        async function addTask() {
+            const title = document.getElementById('newTask').value.trim();
+            if (!title) return;
+            const { error } = await supabase
+                .from('tasks')
+                .insert([{ title, user_id: currentUser.id }]);
+            if (error) alert(error.message);
+            else {
+                document.getElementById('newTask').value = '';
+                loadTasks();
+            }
+        }
+
+        async function loadTasks() {
+            const { data, error } = await supabase
+                .from('tasks')
+                .select('*')
+                .eq('user_id', currentUser.id)
+                .order('id', { ascending: true });
+            if (error) return;
+            const list = document.getElementById('taskList');
+            list.innerHTML = '';
+            data.forEach(task => {
+                const div = document.createElement('div');
+                div.className = 'task';
+                div.innerHTML = `
+                    <input type="checkbox" ${task.is_complete ? 'checked' : ''} 
+                           onchange="toggleTask(${task.id}, this.checked)">
+                    <span class="${task.is_complete ? 'done' : ''}">${task.title}</span>
+                    <button onclick="deleteTask(${task.id})">Удалить</button>
+                `;
+                list.appendChild(div);
+            });
+        }
+
+        async function toggleTask(id, checked) {
+            await supabase.from('tasks').update({ is_complete: checked }).eq('id', id);
+            loadTasks();
+        }
+
+        async function deleteTask(id) {
+            await supabase.from('tasks').delete().eq('id', id);
+            loadTasks();
+        }
+    </script>
+</body>
+</html>
